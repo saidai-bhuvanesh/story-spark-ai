@@ -1,6 +1,6 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import toast, { Toaster } from "react-hot-toast";
+import toast from "react-hot-toast";
 import { useTranslateStoryMutation, useTranslateFreeStoryMutation } from "../../redux/apis/ai.model.api";
 import { IStories } from "../stories/stories.view.component";
 
@@ -70,6 +70,7 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
 
   // Guard against concurrent translation requests
   const isRequestInFlight = useRef(false);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [translateStory] = useTranslateStoryMutation();
   const [translateFreeStory] = useTranslateFreeStoryMutation();
@@ -145,11 +146,24 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
       await navigator.clipboard.writeText(text);
       setIsCopied(true);
       toast.success("Translation copied to clipboard!");
-      setTimeout(() => setIsCopied(false), 2500);
+      // Clear any existing timeout to handle rapid repeated copies
+        if (copyTimeoutRef.current) {
+          clearTimeout(copyTimeoutRef.current);
+        }
+        copyTimeoutRef.current = setTimeout(() => setIsCopied(false), 2500);
     } catch {
       toast.error("Failed to copy. Please try again.");
     }
   };
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // ── Action 2: Download as .txt ───────────────────────────────────────────
   const handleDownload = () => {
@@ -169,9 +183,9 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
   // ── Action 3: Save as Draft ──────────────────────────────────────────────
   const handleSaveAsDraft = () => {
     const draftData = {
-      prompt: translatedContent,
+      title: translatedTitle,
+      content: translatedContent,
       genre: story.tag || "",
-      length: "medium",
       language: selectedLanguage,
     };
     try {
@@ -180,7 +194,7 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
       setTimeout(() => {
         onClose();
         navigate("/stories", {
-          state: { prompt: translatedContent },
+          state: { draftTitle: translatedTitle, draftContent: translatedContent },
         });
       }, 1200);
     } catch {
@@ -190,7 +204,6 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur flex items-center justify-center p-4">
-      <Toaster position="top-center" />
       <div className="w-full max-w-4xl bg-[#0f1117] rounded-2xl border border-white/10 overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
 
         {/* Header */}
