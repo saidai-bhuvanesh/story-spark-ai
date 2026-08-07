@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import toast, { Toaster } from "react-hot-toast";
 import { useTranslateStoryMutation, useTranslateFreeStoryMutation } from "../../redux/apis/ai.model.api";
@@ -70,6 +70,22 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
 
   // Guard against concurrent translation requests
   const isRequestInFlight = useRef(false);
+
+  // Timer refs for cleanup on unmount
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Cleanup timers on unmount
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) {
+        clearTimeout(copiedTimerRef.current);
+      }
+      if (draftTimerRef.current) {
+        clearTimeout(draftTimerRef.current);
+      }
+    };
+  }, []);
 
   const [translateStory] = useTranslateStoryMutation();
   const [translateFreeStory] = useTranslateFreeStoryMutation();
@@ -145,7 +161,11 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
       await navigator.clipboard.writeText(text);
       setIsCopied(true);
       toast.success("Translation copied to clipboard!");
-      setTimeout(() => setIsCopied(false), 2500);
+      // Clear any existing timer
+      if (copiedTimerRef.current) {
+        clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = setTimeout(() => setIsCopied(false), 2500);
     } catch {
       toast.error("Failed to copy. Please try again.");
     }
@@ -177,7 +197,11 @@ export default function StoryTranslator({ story, isLogin, onClose }: Props) {
     try {
       localStorage.setItem("story_spark_draft", JSON.stringify(draftData));
       toast.success("Saved as draft! Redirecting to story generator...");
-      setTimeout(() => {
+      // Clear any existing timer
+      if (draftTimerRef.current) {
+        clearTimeout(draftTimerRef.current);
+      }
+      draftTimerRef.current = setTimeout(() => {
         onClose();
         navigate("/stories", {
           state: { prompt: translatedContent },
